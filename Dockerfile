@@ -22,7 +22,7 @@ ARG WS_IMAGE=ghcr.io/windshiftapp/ws-carrier:latest
 # --------------------------------------------------------------------
 # Stage 1: build windshift-agent (stdlib-only module, static binary)
 # --------------------------------------------------------------------
-FROM golang:1.26.4-alpine AS agent-build
+FROM golang:1.27.4-alpine AS agent-build
 WORKDIR /src
 # No third-party deps, but keep the download step so a future go.sum caches.
 COPY go.mod ./
@@ -71,6 +71,7 @@ RUN apk add --no-cache ca-certificates git gettext ripgrep fd jq tree python3 \
 # pre-create the ws config dir the entrypoint writes into.
 RUN install -d -o 1000 -g 1000 -m 0750 /home/agent /home/agent/.config/ws
 
+COPY --from=agent-build /usr/local/go        /usr/local/go
 COPY --from=ws-src      /usr/local/bin/ws    /usr/local/bin/ws
 COPY --from=agent-build /out/windshift-agent /usr/local/bin/windshift-agent
 COPY deploy/ws.toml.template /etc/windshift/ws.toml.template
@@ -82,7 +83,9 @@ RUN chmod +x /usr/local/bin/windshift-agent-entrypoint.sh \
 
 USER 1000:1000
 ENV HOME=/home/agent
-ENV PATH=/usr/local/bin:$PATH
+ENV PATH=/usr/local/go/bin:/usr/local/bin:$PATH
+# Go runs temporary test binaries; /tmp is noexec in the runner sandbox.
+ENV GOTMPDIR=/workspace
 WORKDIR /workspace
 
 ENTRYPOINT ["/usr/local/bin/windshift-agent-entrypoint.sh"]

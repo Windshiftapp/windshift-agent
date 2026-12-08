@@ -1,8 +1,8 @@
 # windshift-agent
 
 The thin native coding agent that runs inside the Windshift runner's throwaway
-container. A single static Go binary with **no Node/npm** — it ships alongside
-`git`, the `ws` CLI, and CA certs and nothing else.
+container. The default image ships the static agent binary alongside the `ws`
+CLI, Git, Python 3, and the Go toolchain, with **no Node/npm**.
 
 Tracked under Windshift initiative **WI-204**; design lives on page 35 (Unified
 Runner Repo Preparation & Git Isolation). Pairs with **windshift-runner**
@@ -42,8 +42,8 @@ internal/cloud/        budget/auth header helpers (trim under WI-208)
 
 ## Container image
 
-The runner image is the thin, **node-free** sandbox: `windshift-agent` + `git`
-+ `ws` + CA certs + `envsubst`/entrypoint on `alpine`, nothing else. The agent
+The default Alpine sandbox includes `go`, `gofmt`, and the standard Go tools
+for building, testing, and vetting pure-Go packages. The agent
 is built from this repo; the `ws` CLI lives in core, so it is lifted from a
 prebuilt image via the `WS_IMAGE` build arg.
 
@@ -56,14 +56,14 @@ make verify-go-validation                   # assert Go/CGO validation tools exi
 ```
 
 `make verify-no-node` is the WI-210 acceptance check: it confirms
-`windshift-agent`, `ws`, `git`, `envsubst`, and `python3` resolve and that
+the Go toolchain can format and test code, the expected shell tools resolve, and
 neither `node` nor `npm` exists in the image. The container runs as uid 1000
 with `/workspace` as the working dir, matching the Docker JSONL runner's
 `--user=1000:1000 --read-only` contract.
 
 The Go validation variant (`Dockerfile.go-validation`) is a custom runner image
 for bindings that need to validate Go repositories inside the agent sandbox. It
-keeps the same agent contract but adds Go, `make`, `bash`, a native C/C++
+keeps the same agent contract but also includes `make`, `bash`, a native C/C++
 toolchain, `pkg-config`, SQLite headers, and SSH-capable git tooling. CI
 publishes it under the same image repository with a `-go-validation` tag suffix,
 e.g. `ghcr.io/windshiftapp/windshift-agent:main-go-validation`.

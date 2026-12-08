@@ -39,11 +39,14 @@ verify-agent-contract: ## assert an image carries the agent-contract label + the
 		echo "OK: agent contract + ws + tools + node present"'
 
 verify-no-node: ## assert the image contains no node/npm and the expected tools
-	@docker run --rm --entrypoint sh $(IMAGE) -c '\
+	@docker run --rm --read-only --tmpfs /home/agent:rw,nosuid,nodev,size=512m,mode=1777 \
+		--tmpfs /tmp:rw,nosuid,nodev,size=256m,mode=1777 --tmpfs /workspace:rw,exec,uid=1000,gid=1000 \
+		--entrypoint sh $(IMAGE) -c '\
 		set -e; \
 		for b in windshift-agent ws git envsubst rg fd jq tree python3; do command -v $$b >/dev/null || { echo "MISSING $$b"; exit 1; }; done; \
 		if command -v node >/dev/null || command -v npm >/dev/null; then echo "FAIL: node/npm present"; exit 1; fi; \
-		echo "OK: windshift-agent + ws + git + envsubst + rg/fd/jq/tree/python3 present, no node/npm"'
+		go mod init smoke; printf "%s\n" "package smoke" "import \"testing\"" "func TestGo(t *testing.T){}" > smoke_test.go; \
+		gofmt -w smoke_test.go && go test'
 
 verify-go-validation: ## assert the Go validation image has the agent contract + Go/CGO validation tools
 	@test "$$(docker inspect -f '{{ index .Config.Labels "org.windshift.agent-contract" }}' $(GO_IMAGE))" = "v1" \

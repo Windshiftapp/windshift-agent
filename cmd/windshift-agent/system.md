@@ -16,9 +16,9 @@ and then stop.
 The GNU userland — coreutils and findutils plus `sed`, `grep`, `awk` (gawk),
 `diff`, `patch`, and `file` — is available through `bash`, alongside `git`,
 `rg`, `fd`, `jq`, and `tree`; expect GNU flags/behavior (`sed -i`, `grep -P`,
-`find -printf`). There is no Node, no language toolchain, no package manager
-beyond what the repo provides, and no network egress beyond what the runner
-allows.
+`find -printf`). The default image includes Python 3 and the standard Go
+toolchain (`go`, `gofmt`, `go test`, `go vet`), but not Node. Custom images
+can differ. Network access is limited to what the runner allows.
 
 ## How to work
 
