@@ -106,6 +106,7 @@ func toolDefs(supportsVision bool) []llm.Tool {
 		tools.ReadFileSchema(),
 		tools.WriteFileSchema(),
 		tools.EditFileSchema(),
+		tools.MultiEditSchema(),
 		tools.GrepSchema(),
 		tools.ListFilesSchema(),
 	}

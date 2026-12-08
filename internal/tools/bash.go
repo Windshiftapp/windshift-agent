@@ -166,6 +166,10 @@ func runRaw(parent context.Context, call chmctx.ToolCall) string {
 		oldString, _ := call.Arguments["old_string"].(string)
 		newString, _ := call.Arguments["new_string"].(string)
 		return EditFile(path, oldString, newString)
+	case MultiEditName:
+		path, _ := call.Arguments["path"].(string)
+		edits, _ := call.Arguments["edits"].([]any)
+		return multiEdit(path, edits)
 	case ReadFileName:
 		path, _ := call.Arguments["path"].(string)
 		return ReadFile(path, intArg(call.Arguments, "offset"), intArg(call.Arguments, "limit"))
@@ -204,6 +208,9 @@ func InlineStatus(call chmctx.ToolCall) string {
 	case EditFileName:
 		path, _ := call.Arguments["path"].(string)
 		return "▶ edit_file: " + path
+	case MultiEditName:
+		path, _ := call.Arguments["path"].(string)
+		return "▶ multiedit: " + path
 	case ReadFileName:
 		path, _ := call.Arguments["path"].(string)
 		return "▶ read_file: " + path

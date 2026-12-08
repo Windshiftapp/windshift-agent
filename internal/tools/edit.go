@@ -16,12 +16,6 @@ func EditFile(path, oldString, newString string) string {
 	if path == "" {
 		return "(empty path)"
 	}
-	if oldString == "" {
-		return "(empty old_string)"
-	}
-	if oldString == newString {
-		return "(no change: old_string equals new_string)"
-	}
 	resolved, rerr := resolveWorkspacePath(path, false)
 	if rerr != nil {
 		return fmt.Sprintf("(path error: %v)", rerr)
@@ -30,7 +24,23 @@ func EditFile(path, oldString, newString string) string {
 	if err != nil {
 		return fmt.Sprintf("(read error: %v)", err)
 	}
-	content := string(raw)
+	updated, reason := replaceUnique(string(raw), path, oldString, newString)
+	if reason != "" {
+		return reason
+	}
+	if err := os.WriteFile(resolved, []byte(updated), 0o644); err != nil {
+		return fmt.Sprintf("(write error: %v)", err)
+	}
+	return fmt.Sprintf("edited %s: -%d +%d bytes", path, len(oldString), len(newString))
+}
+
+func replaceUnique(content, path, oldString, newString string) (updated, reason string) {
+	if oldString == "" {
+		return "", "(empty old_string)"
+	}
+	if oldString == newString {
+		return "", "(no change: old_string equals new_string)"
+	}
 	n := strings.Count(content, oldString)
 	if n == 0 {
 		// A near-miss that differs only in whitespace (wrong indentation, tabs vs
@@ -39,18 +49,14 @@ func EditFile(path, oldString, newString string) string {
 		// Detection only; never auto-apply a fuzzy match, or the exact-match-once
 		// safety the caller relies on is gone.
 		if differsOnlyInWhitespace(content, oldString) {
-			return fmt.Sprintf("(not found: no exact match in %s - a block there differs only in whitespace (indentation/tabs/newlines); copy the exact bytes, including indentation)", path)
+			return "", fmt.Sprintf("(not found: no exact match in %s - a block there differs only in whitespace (indentation/tabs/newlines); copy the exact bytes, including indentation)", path)
 		}
-		return fmt.Sprintf("(not found: old_string does not appear in %s)", path)
+		return "", fmt.Sprintf("(not found: old_string does not appear in %s)", path)
 	}
 	if n > 1 {
-		return fmt.Sprintf("(ambiguous: old_string appears %d times - provide more context to make it unique)", n)
+		return "", fmt.Sprintf("(ambiguous: old_string appears %d times - provide more context to make it unique)", n)
 	}
-	updated := strings.Replace(content, oldString, newString, 1)
-	if err := os.WriteFile(resolved, []byte(updated), 0o644); err != nil {
-		return fmt.Sprintf("(write error: %v)", err)
-	}
-	return fmt.Sprintf("edited %s: -%d +%d bytes", path, len(oldString), len(newString))
+	return strings.Replace(content, oldString, newString, 1), ""
 }
 
 // differsOnlyInWhitespace reports whether oldString matches content at exactly
