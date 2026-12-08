@@ -243,10 +243,20 @@ func (a *agent) runPrompt(ctx context.Context, prompt string) {
 			ctxWindow int
 			err       error
 		)
-		for attempt := 1; ; attempt++ {
+		retriedEmpty := false
+		for attempt := 1; ; {
 			final, ctxWindow, err = a.collect(ctx, a.client.Chat(ctx, packed.Messages, a.tools))
 			if ctx.Err() != nil {
 				return
+			}
+			if err == nil && final != nil && len(final.ToolCalls) == 0 && strings.TrimSpace(final.Content) == "" {
+				if retriedEmpty {
+					a.emit(map[string]any{"type": "error", "message": "model returned no text or tool calls after one retry"})
+					return
+				}
+				retriedEmpty = true
+				a.emit(map[string]any{"type": "retry", "message": "model returned no text or tool calls; retrying"})
+				continue
 			}
 			if err == nil || attempt >= streamRetries {
 				break
@@ -257,6 +267,7 @@ func (a *agent) runPrompt(ctx context.Context, prompt string) {
 			case <-ctx.Done():
 				return
 			}
+			attempt++
 		}
 		if err != nil {
 			a.emit(map[string]any{"type": "error", "message": err.Error()})

@@ -1,6 +1,64 @@
 package main
 
-import "testing"
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"windshift-agent/internal/llm"
+)
+
+func TestRunPromptRetriesEmptyCompletion(t *testing.T) {
+	for _, tc := range []struct {
+		name, second, wantType, wantText string
+	}{
+		{"still empty", " \n", "error", "no text or tool calls"},
+		{"explained no change", "Already fixed; no change needed.", "message", "Already fixed; no change needed."},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				text := ""
+				if calls.Add(1) > 1 {
+					text = tc.second
+				}
+				content, _ := json.Marshal(text)
+				fmt.Fprintf(w, `{"choices":[{"message":{"role":"assistant","content":%s},"finish_reason":"stop"}]}`, content)
+			}))
+			defer server.Close()
+
+			var out bytes.Buffer
+			a := newAgent(llm.New(server.URL, "", 1024), toolDefs(false), 32000, &out)
+			a.runPrompt(context.Background(), "Check the reported bug.")
+
+			var terminal, retries int
+			for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+				var event struct{ Type, Message, Text string }
+				if err := json.Unmarshal([]byte(line), &event); err != nil {
+					t.Fatal(err)
+				}
+				switch event.Type {
+				case "retry":
+					retries++
+				case "message", "error", "finish":
+					terminal++
+					if event.Type != tc.wantType || !strings.Contains(event.Message+event.Text, tc.wantText) {
+						t.Fatalf("unexpected terminal event: %s", line)
+					}
+				}
+			}
+			if calls.Load() != 2 || retries != 1 || terminal != 1 {
+				t.Fatalf("calls=%d retries=%d terminal events=%d", calls.Load(), retries, terminal)
+			}
+		})
+	}
+}
 
 func TestSelfCommentedOnItem(t *testing.T) {
 	const itemID = "WI-471"
